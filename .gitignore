@@ -1,0 +1,5 @@
+# Only track plotlib/ source code
+*
+!.gitignore
+!plotlib/
+plotlib/__pycache__/
