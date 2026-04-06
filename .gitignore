@@ -2,4 +2,5 @@
 *
 !.gitignore
 !plotlib/
+!plotlib/**
 plotlib/__pycache__/

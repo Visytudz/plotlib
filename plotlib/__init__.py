@@ -6,6 +6,7 @@ from .scatter import ScatterPlot
 from .raincloud import RaincloudPlot
 from .colorbar import ColorBar
 from .lollipop import LollipopPlot
+from .dotplot import DotPlot
 from .utils import set_publication_style
 
 __all__ = [
@@ -13,5 +14,6 @@ __all__ = [
     RaincloudPlot,
     ColorBar,
     LollipopPlot,
+    DotPlot,
     set_publication_style,
 ]
