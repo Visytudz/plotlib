@@ -498,6 +498,62 @@ class LollipopPlot(BasePlot):
             self._legend_settings["markerscale"] = markerscale
         return self
 
+    def save_legend(
+        self,
+        filepath: str,
+        figsize: Tuple[float, float] = (3, 2),
+        dpi: int = 300,
+        **kwargs,
+    ):
+        """
+        Save only the category legend as a standalone file.
+
+        Parameters
+        ----------
+        filepath : str
+            Output file path (e.g. 'legend.svg', 'legend.png').
+        figsize : tuple, default=(3, 2)
+            Figure size for the legend.
+        dpi : int, default=300
+            Resolution.
+        **kwargs
+            Additional arguments passed to fig.savefig.
+        """
+        self._resolve_palette()
+
+        if self.categories is None or self.palette is None:
+            raise ValueError("save_legend requires categories and palette to be set")
+
+        fig_leg, ax_leg = plt.subplots(figsize=figsize, dpi=dpi)
+        ax_leg.axis("off")
+
+        handles = []
+        for cat in self.unique_categories:
+            color = self.palette[cat]
+            handle = Line2D(
+                [0], [0],
+                marker="o",
+                color=color,
+                linestyle="None",
+                markersize=10,
+                markerfacecolor=color,
+                markeredgecolor=self._style["edgecolor"],
+                label=cat,
+            )
+            handles.append(handle)
+
+        ax_leg.legend(
+            handles=handles,
+            loc="center",
+            fontsize=self._legend_settings["fontsize"],
+            frameon=self._legend_settings["frameon"],
+            markerscale=self._legend_settings["markerscale"],
+        )
+
+        fig_leg.savefig(filepath, bbox_inches="tight", **kwargs)
+        plt.close(fig_leg)
+        print(f"Legend saved to: {filepath}")
+
     # ------------------------------------------------------------------
     # Plotting
     # ------------------------------------------------------------------
@@ -729,9 +785,8 @@ class LollipopPlot(BasePlot):
                 [0],
                 marker="o",
                 color=color,
-                linestyle=self._style["line_style"],
-                linewidth=self._style["line_width"],
-                markersize=8,
+                linestyle="None",
+                markersize=10,
                 markerfacecolor=color,
                 markeredgecolor=self._style["edgecolor"],
                 label=cat,
