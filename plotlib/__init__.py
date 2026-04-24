@@ -7,6 +7,7 @@ from .raincloud import RaincloudPlot
 from .colorbar import ColorBar
 from .lollipop import LollipopPlot
 from .dotplot import DotPlot
+from .confusion_matrix import ConfusionMatrixPlot
 from .utils import set_publication_style
 
 __all__ = [
@@ -15,5 +16,6 @@ __all__ = [
     ColorBar,
     LollipopPlot,
     DotPlot,
+    ConfusionMatrixPlot,
     set_publication_style,
 ]
