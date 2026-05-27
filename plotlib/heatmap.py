@@ -191,7 +191,8 @@ class HeatmapPlot(BasePlot):
             "color": "#333333",
             "show_sig": True,
             "sig_fontsize": 8,
-            "sig_offset": 0.18,
+            "value_y_offset": 0.0,
+            "sig_y_offset": -0.18,
         }
 
         self._axes_settings = {
@@ -324,6 +325,8 @@ class HeatmapPlot(BasePlot):
         color: Optional[str] = None,
         show_sig: Optional[bool] = None,
         sig_fontsize: Optional[float] = None,
+        value_y_offset: Optional[float] = None,
+        sig_y_offset: Optional[float] = None,
         sig_offset: Optional[float] = None,
     ) -> "HeatmapPlot":
         if show is not None:
@@ -338,8 +341,14 @@ class HeatmapPlot(BasePlot):
             self._annotation_settings["show_sig"] = show_sig
         if sig_fontsize is not None:
             self._annotation_settings["sig_fontsize"] = sig_fontsize
+        if value_y_offset is not None:
+            self._annotation_settings["value_y_offset"] = value_y_offset
+        if sig_y_offset is not None:
+            self._annotation_settings["sig_y_offset"] = sig_y_offset
         if sig_offset is not None:
-            self._annotation_settings["sig_offset"] = sig_offset
+            # Backward-compatible alias: old symmetric offset behavior.
+            self._annotation_settings["value_y_offset"] = sig_offset
+            self._annotation_settings["sig_y_offset"] = -sig_offset
         return self
 
     def set_axes(
@@ -484,7 +493,7 @@ class HeatmapPlot(BasePlot):
                     if sig_text:
                         self.ax.text(
                             col,
-                            display_row + self._annotation_settings["sig_offset"],
+                            display_row + self._annotation_settings["value_y_offset"],
                             self._format_value(value),
                             ha="center",
                             va="center",
@@ -493,7 +502,7 @@ class HeatmapPlot(BasePlot):
                         )
                         self.ax.text(
                             col,
-                            display_row - self._annotation_settings["sig_offset"],
+                            display_row + self._annotation_settings["sig_y_offset"],
                             sig_text,
                             ha="center",
                             va="center",
