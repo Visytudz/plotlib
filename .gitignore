@@ -3,4 +3,6 @@
 !.gitignore
 !plotlib/
 !plotlib/**
+!notebooks/
+!notebooks/**
 plotlib/__pycache__/

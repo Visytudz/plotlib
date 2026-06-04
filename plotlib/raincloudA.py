@@ -6,12 +6,11 @@ from typing import Optional, Dict
 
 from .base import BasePlot
 
-
 # Default color palette for raincloud plots
 DEFAULT_COLORS = ["#d36a87", "#ea9979", "#83b6b5", "#bcdfa7", "#a596ee"]
 
 
-class RaincloudPlot(BasePlot):
+class RaincloudPlotA(BasePlot):
     """
     Raincloud plot combining scatter plot, half violin plot, and notched box plot.
 
@@ -122,7 +121,7 @@ class RaincloudPlot(BasePlot):
         # Color palette
         self.palette = None
 
-    def set_palette(self, palette: Dict[str, str]) -> "RaincloudPlot":
+    def set_palette(self, palette: Dict[str, str]) -> "RaincloudPlotA":
         """
         Set color palette for categories.
 
@@ -155,7 +154,7 @@ class RaincloudPlot(BasePlot):
         alpha_violin: Optional[float] = None,
         jitter_amount: Optional[float] = None,
         point_offset: Optional[float] = None,
-    ) -> "RaincloudPlot":
+    ) -> "RaincloudPlotA":
         """
         Configure plot style.
 
@@ -209,7 +208,7 @@ class RaincloudPlot(BasePlot):
         show_border: Optional[bool] = None,
         border_width: Optional[float] = None,
         show_grid: Optional[bool] = None,
-    ) -> "RaincloudPlot":
+    ) -> "RaincloudPlotA":
         """
         Configure axes appearance.
 
