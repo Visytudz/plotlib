@@ -1,8 +1,10 @@
-"""Grouped raincloud plot with paired condition brackets."""
+"""Grouped raincloud plot with optional comparison brackets."""
 
 from typing import Dict, Optional, Sequence, Tuple, Union
 
 import matplotlib.pyplot as plt
+from matplotlib.colors import to_rgb
+from matplotlib.transforms import blended_transform_factory
 import numpy as np
 
 from .base import BasePlot
@@ -16,17 +18,33 @@ DEFAULT_GROUPED_RAINCLOUD_COLORS = [
 ]
 
 
+def _rgb_to_hex(rgb: Tuple[float, float, float]) -> str:
+    values = [max(0, min(255, round(channel * 255))) for channel in rgb]
+    return "#{:02x}{:02x}{:02x}".format(*values)
+
+
+def _blend_with_white(color: str, amount: float) -> str:
+    red, green, blue = to_rgb(color)
+    return _rgb_to_hex(
+        (
+            red + (1 - red) * amount,
+            green + (1 - green) * amount,
+            blue + (1 - blue) * amount,
+        )
+    )
+
+
 class RaincloudPlotB(BasePlot):
     """
-    Grouped raincloud plot for paired condition comparisons.
+    Grouped raincloud plot for condition comparisons.
 
-    Each major group is displayed as a compact set of condition rainclouds,
+    Each group is displayed as a compact set of condition rainclouds,
     combining jittered points, a violin density, and a box plot. Optional
     significance brackets can be drawn above each group.
 
     Optionally supports:
-    - Two or more condition labels per major group
-    - Per-group colors with lighter condition variants
+    - Two or more condition labels per group
+    - Per-group colors with automatic condition color variants
     - Jittered raw points, transparent violins, and compact box plots
     - Significance brackets such as ``*``, ``**``, and ``***``
 
@@ -35,20 +53,20 @@ class RaincloudPlotB(BasePlot):
     Basic usage:
 
     >>> data = {
-    ...     'Area': {'EZ': np.random.normal(4, 1, 50),
-    ...              'TZ': np.random.normal(2, 0.4, 50)},
-    ...     'Volume': {'EZ': np.random.normal(8, 3, 50),
-    ...                'TZ': np.random.normal(3, 1, 50)},
+    ...     'Metric A': {'Control': np.random.normal(4, 1, 50),
+    ...                  'Treatment': np.random.normal(2, 0.4, 50)},
+    ...     'Metric B': {'Control': np.random.normal(8, 3, 50),
+    ...                  'Treatment': np.random.normal(3, 1, 50)},
     ... }
-    >>> plot = GroupedRaincloudPlot(data, conditions=['EZ', 'TZ'])
+    >>> plot = RaincloudPlotB(data, conditions=['Control', 'Treatment'])
     >>> plot.show()
 
     With significance brackets:
 
-    >>> plot = (GroupedRaincloudPlot(data, conditions=['EZ', 'TZ'])
-    ...         .set_significance({'Area': '***', 'Volume': '**'})
-    ...         .set_axes(ylabel='V (x10^4)'))
-    >>> plot.save('grouped_raincloud.svg')
+    >>> plot = (RaincloudPlotB(data, conditions=['Control', 'Treatment'])
+    ...         .set_significance({'Metric A': '***', 'Metric B': '**'})
+    ...         .set_axes(ylabel='Value'))
+    >>> plot.save('raincloudB.svg')
     """
 
     def __init__(
@@ -62,14 +80,14 @@ class RaincloudPlotB(BasePlot):
         random_state: int = 42,
     ):
         """
-        Initialize GroupedRaincloudPlot.
+        Initialize RaincloudPlotB.
 
         Parameters
         ----------
         data : dict
             Nested mapping of ``group -> condition -> numeric values``.
         groups : sequence of str, optional
-            Major group order. Defaults to insertion order from ``data``.
+            Group order. Defaults to insertion order from ``data``.
         conditions : sequence of str, optional
             Condition order within each group. Defaults to condition order
             from the first group.
@@ -113,6 +131,7 @@ class RaincloudPlotB(BasePlot):
         self.n_conditions = len(self.conditions)
         self.random_state = random_state
         self.palette = None
+        self.condition_palette = None
         self.significance = {}
 
         self._layout = {
@@ -157,9 +176,23 @@ class RaincloudPlotB(BasePlot):
             "color": "black",
         }
 
+        self._panel_axes_settings = {
+            "show": False,
+            "show_x_axis": True,
+            "show_x_ticks": True,
+            "show_y_tick_lines": True,
+            "color": "#333333",
+            "linewidth": 1.0,
+            "tick_linewidth": None,
+            "x_padding": None,
+            "x_tick_length": 0.025,
+            "y_tick_length": None,
+            "show_zero_tick_line": False,
+        }
+
     def set_palette(self, palette: Dict[str, str]) -> "RaincloudPlotB":
         """
-        Set colors for major groups.
+        Set base colors for groups.
 
         Parameters
         ----------
@@ -168,13 +201,36 @@ class RaincloudPlotB(BasePlot):
 
         Returns
         -------
-        self : GroupedRaincloudPlot
+        self : RaincloudPlotB
             For method chaining.
         """
         missing = set(self.groups) - set(palette.keys())
         if missing:
             raise ValueError(f"palette missing colors for groups: {missing}")
         self.palette = palette
+        return self
+
+    def set_condition_palette(
+        self, palette: Dict[str, str]
+    ) -> "RaincloudPlotB":
+        """
+        Set explicit colors for conditions.
+
+        Parameters
+        ----------
+        palette : dict
+            Mapping from condition label to color. When provided, condition
+            colors override automatic variants of group colors.
+
+        Returns
+        -------
+        self : RaincloudPlotB
+            For method chaining.
+        """
+        missing = set(self.conditions) - set(palette.keys())
+        if missing:
+            raise ValueError(f"palette missing colors for conditions: {missing}")
+        self.condition_palette = palette
         return self
 
     def set_style(
@@ -197,7 +253,7 @@ class RaincloudPlotB(BasePlot):
 
         Returns
         -------
-        self : GroupedRaincloudPlot
+        self : RaincloudPlotB
             For method chaining.
         """
         updates = {
@@ -240,7 +296,7 @@ class RaincloudPlotB(BasePlot):
 
         Returns
         -------
-        self : GroupedRaincloudPlot
+        self : RaincloudPlotB
             For method chaining.
         """
         updates = {
@@ -273,7 +329,7 @@ class RaincloudPlotB(BasePlot):
         show: Optional[bool] = None,
     ) -> "RaincloudPlotB":
         """
-        Set significance labels for brackets above each major group.
+        Set significance labels for brackets above each group.
 
         Parameters
         ----------
@@ -285,7 +341,7 @@ class RaincloudPlotB(BasePlot):
 
         Returns
         -------
-        self : GroupedRaincloudPlot
+        self : RaincloudPlotB
             For method chaining.
         """
         self.significance = dict(significance)
@@ -305,6 +361,71 @@ class RaincloudPlotB(BasePlot):
             self._significance_settings["show"] = show
         return self
 
+    def set_group_panel_axes(
+        self,
+        show: bool = True,
+        show_x_axis: Optional[bool] = None,
+        show_x_ticks: Optional[bool] = None,
+        show_y_tick_lines: Optional[bool] = None,
+        color: Optional[str] = None,
+        linewidth: Optional[float] = None,
+        tick_linewidth: Optional[float] = None,
+        x_padding: Optional[float] = None,
+        x_tick_length: Optional[float] = None,
+        y_tick_length: Optional[float] = None,
+        show_zero_tick_line: Optional[bool] = None,
+    ) -> "RaincloudPlotB":
+        """
+        Draw separated axis guides for each group.
+
+        Parameters
+        ----------
+        show : bool, default=True
+            Whether to draw group-level panel axes.
+        show_x_axis : bool, optional
+            Draw a short bottom x-axis line under each group.
+        show_x_ticks : bool, optional
+            Draw short vertical ticks above each x tick label.
+        show_y_tick_lines : bool, optional
+            Draw short horizontal y tick separators between adjacent groups.
+        color : str, optional
+            Axis guide color.
+        linewidth : float, optional
+            Bottom x-axis line width.
+        tick_linewidth : float, optional
+            Y tick guide line width. Defaults to ``linewidth``.
+        x_padding : float, optional
+            Horizontal padding added to each group x-axis line.
+        x_tick_length : float, optional
+            Downward x tick length as a fraction of axes height.
+        y_tick_length : float, optional
+            Length of each y tick separator in x-axis data units.
+        show_zero_tick_line : bool, optional
+            Whether to draw a separator at y=0.
+
+        Returns
+        -------
+        self : RaincloudPlotB
+            For method chaining.
+        """
+        self._panel_axes_settings["show"] = show
+        updates = {
+            "show_x_axis": show_x_axis,
+            "show_x_ticks": show_x_ticks,
+            "show_y_tick_lines": show_y_tick_lines,
+            "color": color,
+            "linewidth": linewidth,
+            "tick_linewidth": tick_linewidth,
+            "x_padding": x_padding,
+            "x_tick_length": x_tick_length,
+            "y_tick_length": y_tick_length,
+            "show_zero_tick_line": show_zero_tick_line,
+        }
+        for key, value in updates.items():
+            if value is not None:
+                self._panel_axes_settings[key] = value
+        return self
+
     def _default_palette(self) -> Dict[str, str]:
         colors = DEFAULT_GROUPED_RAINCLOUD_COLORS * (
             self.n_groups // len(DEFAULT_GROUPED_RAINCLOUD_COLORS) + 1
@@ -322,12 +443,18 @@ class RaincloudPlotB(BasePlot):
                 positions[(group, condition)] = center + offset
         return positions
 
-    def _condition_color(self, color: str, condition_index: int) -> str:
+    def _condition_color(
+        self, group_color: str, condition: str, condition_index: int
+    ) -> str:
+        if self.condition_palette is not None:
+            return self.condition_palette[condition]
         if self.n_conditions <= 1:
-            return color
+            return group_color
         if condition_index == 0:
-            return color
-        return "#d6cfa3" if condition_index == 1 else color
+            return group_color
+
+        blend_amounts = np.linspace(0.35, 0.70, self.n_conditions - 1)
+        return _blend_with_white(group_color, float(blend_amounts[condition_index - 1]))
 
     def _draw_violin(self, values: np.ndarray, position: float, color: str):
         violin = self.ax.violinplot(
@@ -437,6 +564,112 @@ class RaincloudPlotB(BasePlot):
                 clip_on=False,
             )
 
+    def _group_bounds(
+        self, positions: Dict[Tuple[str, str], float]
+    ) -> Dict[str, Tuple[float, float]]:
+        padding = self._panel_axes_settings["x_padding"]
+        if padding is None:
+            padding = self._layout["condition_spacing"] * 0.55
+
+        bounds = {}
+        for group in self.groups:
+            group_positions = [
+                positions[(group, condition)] for condition in self.conditions
+            ]
+            bounds[group] = (
+                min(group_positions) - padding,
+                max(group_positions) + padding,
+            )
+        return bounds
+
+    def _group_centers(self, positions: Dict[Tuple[str, str], float]) -> Dict[str, float]:
+        centers = {}
+        for group in self.groups:
+            group_positions = [
+                positions[(group, condition)] for condition in self.conditions
+            ]
+            centers[group] = float(np.mean(group_positions))
+        return centers
+
+    def _draw_group_panel_axes(self, positions: Dict[Tuple[str, str], float]):
+        settings = self._panel_axes_settings
+        if not settings["show"]:
+            return
+
+        bounds = self._group_bounds(positions)
+        color = settings["color"]
+        linewidth = settings["linewidth"]
+        tick_linewidth = settings["tick_linewidth"]
+        if tick_linewidth is None:
+            tick_linewidth = linewidth
+
+        if settings["show_x_axis"]:
+            xaxis_transform = blended_transform_factory(
+                self.ax.transData, self.ax.transAxes
+            )
+            for group_index, group in enumerate(self.groups):
+                x1, x2 = bounds[group]
+                if group_index == 0:
+                    x1 = self.ax.get_xlim()[0]
+                self.ax.plot(
+                    [x1, x2],
+                    [0, 0],
+                    color=color,
+                    linewidth=linewidth,
+                    transform=xaxis_transform,
+                    clip_on=False,
+                    zorder=4,
+                )
+
+        if settings["show_x_ticks"]:
+            tick_length = settings["x_tick_length"]
+            xaxis_transform = blended_transform_factory(
+                self.ax.transData, self.ax.transAxes
+            )
+            for group in self.groups:
+                for condition in self.conditions:
+                    position = positions[(group, condition)]
+                    self.ax.plot(
+                        [position, position],
+                        [0, -tick_length],
+                        color=color,
+                        linewidth=tick_linewidth,
+                        transform=xaxis_transform,
+                        solid_capstyle="butt",
+                        clip_on=False,
+                        zorder=4,
+                    )
+
+        if settings["show_y_tick_lines"]:
+            tick_length = settings["y_tick_length"]
+            if tick_length is None:
+                tick_length = self._layout["condition_spacing"] * 0.28
+            centers = self._group_centers(positions)
+            separator_positions = [
+                (centers[left_group] + centers[right_group]) / 2
+                for left_group, right_group in zip(self.groups[:-1], self.groups[1:])
+            ]
+            y_min, y_max = self.ax.get_ylim()
+            yticks = [
+                tick
+                for tick in self.ax.get_yticks()
+                if y_min <= tick <= y_max
+                and (settings["show_zero_tick_line"] or not np.isclose(tick, 0))
+            ]
+            for separator in separator_positions:
+                x1 = separator - tick_length / 2
+                x2 = separator + tick_length / 2
+                for tick in yticks:
+                    self.ax.plot(
+                        [x1, x2],
+                        [tick, tick],
+                        color=color,
+                        linewidth=tick_linewidth,
+                        solid_capstyle="butt",
+                        clip_on=False,
+                        zorder=4,
+                    )
+
     def plot(self, return_ax: bool = False):
         """
         Generate the grouped raincloud plot.
@@ -462,7 +695,7 @@ class RaincloudPlotB(BasePlot):
             for condition_index, condition in enumerate(self.conditions):
                 values = self.grouped_data[group][condition]
                 position = positions[(group, condition)]
-                color = self._condition_color(group_color, condition_index)
+                color = self._condition_color(group_color, condition, condition_index)
                 seed_offset = group_index * self.n_conditions + condition_index
 
                 self._draw_violin(values, position, color)
@@ -526,6 +759,10 @@ class RaincloudPlotB(BasePlot):
         x_min = min(xticks) - self._layout["condition_spacing"]
         x_max = max(xticks) + self._layout["condition_spacing"]
         self.ax.set_xlim(x_min, x_max)
+
+        if self._panel_axes_settings["show"]:
+            self.ax.spines["bottom"].set_visible(False)
+            self._draw_group_panel_axes(positions)
 
         self._apply_tight_layout()
         return self.ax if return_ax else self.fig
