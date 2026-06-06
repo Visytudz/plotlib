@@ -161,6 +161,8 @@ class RaincloudPlotB(BasePlot):
             "yticks": None,
             "axis_labelsize": 12,
             "tick_labelsize": 11,
+            "x_tick_labelsize": None,
+            "y_tick_labelsize": None,
             "title_size": 14,
             "show_grid": True,
             "grid_alpha": 0.35,
@@ -294,6 +296,8 @@ class RaincloudPlotB(BasePlot):
         yticks: Optional[Sequence[float]] = None,
         axis_labelsize: Optional[int] = None,
         tick_labelsize: Optional[int] = None,
+        x_tick_labelsize: Optional[int] = None,
+        y_tick_labelsize: Optional[int] = None,
         title_size: Optional[int] = None,
         show_grid: Optional[bool] = None,
         grid_alpha: Optional[float] = None,
@@ -315,6 +319,8 @@ class RaincloudPlotB(BasePlot):
             "yticks": yticks,
             "axis_labelsize": axis_labelsize,
             "tick_labelsize": tick_labelsize,
+            "x_tick_labelsize": x_tick_labelsize,
+            "y_tick_labelsize": y_tick_labelsize,
             "title_size": title_size,
             "show_grid": show_grid,
             "grid_alpha": grid_alpha,
@@ -734,10 +740,17 @@ class RaincloudPlotB(BasePlot):
         xticklabels = [
             condition for _group in self.groups for condition in self.conditions
         ]
+        x_tick_labelsize = self._axes_settings["x_tick_labelsize"]
+        if x_tick_labelsize is None:
+            x_tick_labelsize = self._axes_settings["tick_labelsize"]
+        y_tick_labelsize = self._axes_settings["y_tick_labelsize"]
+        if y_tick_labelsize is None:
+            y_tick_labelsize = self._axes_settings["tick_labelsize"]
+
         self.ax.set_xticks(xticks)
         self.ax.set_xticklabels(
             xticklabels,
-            fontsize=self._axes_settings["tick_labelsize"],
+            fontsize=x_tick_labelsize,
         )
 
         self.ax.set_xlabel(
@@ -759,7 +772,7 @@ class RaincloudPlotB(BasePlot):
         if self._axes_settings["yticks"] is not None:
             self.ax.set_yticks(self._axes_settings["yticks"])
 
-        self.ax.tick_params(axis="y", labelsize=self._axes_settings["tick_labelsize"])
+        self.ax.tick_params(axis="y", labelsize=y_tick_labelsize)
         self.ax.tick_params(axis="x", length=0)
 
         if self._axes_settings["show_grid"]:
