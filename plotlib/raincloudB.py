@@ -150,6 +150,7 @@ class RaincloudPlotB(BasePlot):
             "linewidth": 1.2,
             "median_linewidth": 1.4,
             "edgecolor": "#333333",
+            "layer_order": ("violin", "points", "box"),
         }
 
         self._axes_settings = {
@@ -210,9 +211,7 @@ class RaincloudPlotB(BasePlot):
         self.palette = palette
         return self
 
-    def set_condition_palette(
-        self, palette: Dict[str, str]
-    ) -> "RaincloudPlotB":
+    def set_condition_palette(self, palette: Dict[str, str]) -> "RaincloudPlotB":
         """
         Set explicit colors for conditions.
 
@@ -247,6 +246,7 @@ class RaincloudPlotB(BasePlot):
         edgecolor: Optional[str] = None,
         group_spacing: Optional[float] = None,
         condition_spacing: Optional[float] = None,
+        layer_order: Optional[Sequence[str]] = None,
     ) -> "RaincloudPlotB":
         """
         Configure raincloud element style and horizontal spacing.
@@ -275,6 +275,14 @@ class RaincloudPlotB(BasePlot):
             self._layout["group_spacing"] = group_spacing
         if condition_spacing is not None:
             self._layout["condition_spacing"] = condition_spacing
+        if layer_order is not None:
+            normalized_order = tuple(layer_order)
+            expected_layers = {"violin", "points", "box"}
+            if set(normalized_order) != expected_layers or len(normalized_order) != 3:
+                raise ValueError(
+                    "layer_order must contain exactly: 'violin', 'points', 'box'"
+                )
+            self._style["layer_order"] = normalized_order
         return self
 
     def set_axes(
@@ -456,7 +464,13 @@ class RaincloudPlotB(BasePlot):
         blend_amounts = np.linspace(0.35, 0.70, self.n_conditions - 1)
         return _blend_with_white(group_color, float(blend_amounts[condition_index - 1]))
 
+    def _layer_zorders(self) -> Dict[str, int]:
+        return {
+            layer: index + 1 for index, layer in enumerate(self._style["layer_order"])
+        }
+
     def _draw_violin(self, values: np.ndarray, position: float, color: str):
+        zorders = self._layer_zorders()
         violin = self.ax.violinplot(
             [values],
             positions=[position],
@@ -470,9 +484,11 @@ class RaincloudPlotB(BasePlot):
             body.set_edgecolor(self._style["edgecolor"])
             body.set_alpha(self._style["violin_alpha"])
             body.set_linewidth(self._style["linewidth"])
+            body.set_zorder(zorders["violin"])
 
     def _draw_box(self, values: np.ndarray, position: float, color: str):
-        self.ax.boxplot(
+        zorders = self._layer_zorders()
+        box = self.ax.boxplot(
             [values],
             positions=[position],
             widths=self._style["box_width"],
@@ -498,6 +514,9 @@ class RaincloudPlotB(BasePlot):
                 "linewidth": self._style["linewidth"],
             },
         )
+        for artists in box.values():
+            for artist in artists:
+                artist.set_zorder(zorders["box"])
 
     def _draw_points(
         self,
@@ -506,6 +525,7 @@ class RaincloudPlotB(BasePlot):
         color: str,
         seed_offset: int,
     ):
+        zorders = self._layer_zorders()
         rng = np.random.default_rng(self.random_state + seed_offset)
         jitter = rng.normal(0, self._style["jitter"], len(values))
         self.ax.scatter(
@@ -515,7 +535,7 @@ class RaincloudPlotB(BasePlot):
             color=color,
             alpha=self._style["point_alpha"],
             edgecolor="none",
-            zorder=3,
+            zorder=zorders["points"],
         )
 
     def _bracket_y(self, group: str, values: Sequence[np.ndarray]) -> float:
@@ -582,7 +602,9 @@ class RaincloudPlotB(BasePlot):
             )
         return bounds
 
-    def _group_centers(self, positions: Dict[Tuple[str, str], float]) -> Dict[str, float]:
+    def _group_centers(
+        self, positions: Dict[Tuple[str, str], float]
+    ) -> Dict[str, float]:
         centers = {}
         for group in self.groups:
             group_positions = [
@@ -725,7 +747,6 @@ class RaincloudPlotB(BasePlot):
         self.ax.set_ylabel(
             self._axes_settings["ylabel"],
             fontsize=self._axes_settings["axis_labelsize"],
-            fontweight="bold",
         )
         self.ax.set_title(
             self._axes_settings["title"],
