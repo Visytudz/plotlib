@@ -140,6 +140,12 @@ class ScatterPlot(BasePlot):
             "show_top_right_spines": False,
             "show_ticks": True,
             "n_ticks": None,
+            "equal_aspect": True,
+            "data_margin": 0.02,
+            "data_padding": None,
+            "fit_data_limits": True,
+            "fit_bounds": "auto",
+            "fill_canvas": False,
         }
 
         # KDE settings
@@ -452,6 +458,12 @@ class ScatterPlot(BasePlot):
         show_ticks: Optional[bool] = None,
         tick_labelsize: Optional[int] = None,
         n_ticks: Optional[int] = None,
+        equal_aspect: Optional[bool] = None,
+        data_margin: Optional[float] = None,
+        data_padding: Optional[Union[float, Tuple[float, float]]] = None,
+        fit_data_limits: Optional[bool] = None,
+        fit_bounds: Optional[str] = None,
+        fill_canvas: Optional[bool] = None,
     ) -> "ScatterPlot":
         """
         Configure axes appearance.
@@ -480,6 +492,26 @@ class ScatterPlot(BasePlot):
             Font size of tick labels
         n_ticks : int, optional
             Number of ticks on each axis
+        equal_aspect : bool, optional
+            Whether one x data unit and one y data unit should have the same
+            visual length. Enabled by default for coordinate embeddings and
+            spatial coordinates.
+        data_margin : float, optional
+            Fractional margin around the data. Defaults to 0.02.
+        data_padding : float or tuple, optional
+            Absolute padding in data units. If provided, this takes precedence
+            over ``data_margin``. A tuple is interpreted as ``(x_pad, y_pad)``.
+        fit_data_limits : bool, optional
+            Set x/y limits from the point data so the cloud is maximized while
+            preserving equal x/y scale and the requested figure size.
+        fit_bounds : {"auto", "data", "artists"}, optional
+            Bounds used for automatic x/y limits. ``"data"`` uses only point
+            coordinates and highlights. ``"artists"`` uses Matplotlib's
+            plotted artist bounds, including KDE contours. ``"auto"`` uses
+            artist bounds when KDE is enabled and data bounds otherwise.
+        fill_canvas : bool, optional
+            Let the axes fill the whole figure canvas. Useful for panel images
+            without ticks or axis labels.
 
         Returns
         -------
@@ -508,6 +540,20 @@ class ScatterPlot(BasePlot):
             self._axes_settings["tick_labelsize"] = tick_labelsize
         if n_ticks is not None:
             self._axes_settings["n_ticks"] = n_ticks
+        if equal_aspect is not None:
+            self._axes_settings["equal_aspect"] = equal_aspect
+        if data_margin is not None:
+            self._axes_settings["data_margin"] = data_margin
+        if data_padding is not None:
+            self._axes_settings["data_padding"] = data_padding
+        if fit_data_limits is not None:
+            self._axes_settings["fit_data_limits"] = fit_data_limits
+        if fit_bounds is not None:
+            if fit_bounds not in {"auto", "data", "artists"}:
+                raise ValueError('fit_bounds must be "auto", "data", or "artists"')
+            self._axes_settings["fit_bounds"] = fit_bounds
+        if fill_canvas is not None:
+            self._axes_settings["fill_canvas"] = fill_canvas
         return self
 
     def set_kde(
@@ -709,6 +755,11 @@ class ScatterPlot(BasePlot):
         # Create figure if needed
         self._create_figure()
 
+        if self._axes_settings["fill_canvas"]:
+            self.tight_layout = False
+            self.fig.subplots_adjust(left=0, right=1, bottom=0, top=1)
+            self.ax.set_position([0, 0, 1, 1])
+
         # Plot based on mode
         if self.mode == "labels":
             self._plot_labels()
@@ -738,7 +789,9 @@ class ScatterPlot(BasePlot):
         self._configure_axes()
 
         # Layout
-        self._apply_tight_layout()
+        if not self._axes_settings["fill_canvas"]:
+            self._apply_tight_layout()
+        self._finalize_equal_aspect_geometry()
 
         if return_ax:
             return self.ax
@@ -775,6 +828,92 @@ class ScatterPlot(BasePlot):
             self._axes_settings["tick_labelsize"] = int(
                 self._axes_settings["tick_labelsize"] * scale
             )
+
+    def _data_bounds(self) -> Tuple[float, float, float, float]:
+        x_values = [self.x]
+        y_values = [self.y]
+        for spec in self._highlights:
+            pts = spec["coords"]
+            x_values.append(pts[:, 0])
+            y_values.append(pts[:, 1])
+
+        x = np.concatenate(x_values)
+        y = np.concatenate(y_values)
+        return (
+            float(np.nanmin(x)),
+            float(np.nanmax(x)),
+            float(np.nanmin(y)),
+            float(np.nanmax(y)),
+        )
+
+    def _artist_bounds(self) -> Tuple[float, float, float, float]:
+        x_min, y_min, x_max, y_max = self.ax.dataLim.extents
+        if not np.all(np.isfinite([x_min, x_max, y_min, y_max])):
+            return self._data_bounds()
+        if x_max <= x_min or y_max <= y_min:
+            return self._data_bounds()
+        return float(x_min), float(x_max), float(y_min), float(y_max)
+
+    def _fit_bounds(self) -> Tuple[float, float, float, float]:
+        source = self._axes_settings["fit_bounds"]
+        if source == "auto":
+            source = "artists" if self._kde_settings["show_kde"] else "data"
+        if source == "artists":
+            return self._artist_bounds()
+        return self._data_bounds()
+
+    def _axes_box_ratio(self) -> float:
+        bbox = self.ax.get_position()
+        fig_width, fig_height = self.fig.get_size_inches()
+        return (bbox.width * fig_width) / (bbox.height * fig_height)
+
+    def _fit_limits_to_axes_box(self):
+        x_min, x_max, y_min, y_max = self._fit_bounds()
+        x_range = x_max - x_min
+        y_range = y_max - y_min
+        if x_range <= 0 or y_range <= 0:
+            return
+
+        padding = self._axes_settings["data_padding"]
+        if padding is not None:
+            if isinstance(padding, tuple):
+                x_pad, y_pad = padding
+            else:
+                x_pad = y_pad = padding
+            x_range += 2 * x_pad
+            y_range += 2 * y_pad
+        else:
+            margin = self._axes_settings["data_margin"]
+            if margin is None:
+                margin = 0
+            x_range *= 1 + 2 * margin
+            y_range *= 1 + 2 * margin
+
+        target_ratio = self._axes_box_ratio()
+        x_center = (x_min + x_max) / 2
+        y_center = (y_min + y_max) / 2
+
+        if x_range / y_range >= target_ratio:
+            x_span = x_range
+            y_span = x_span / target_ratio
+        else:
+            y_span = y_range
+            x_span = y_span * target_ratio
+
+        self.ax.set_xlim(x_center - x_span / 2, x_center + x_span / 2)
+        self.ax.set_ylim(y_center - y_span / 2, y_center + y_span / 2)
+
+    def _finalize_equal_aspect_geometry(self):
+        if not self._axes_settings["equal_aspect"]:
+            return
+
+        if self._axes_settings["fit_data_limits"]:
+            self._fit_limits_to_axes_box()
+
+        self.ax.set_aspect(
+            "equal",
+            adjustable="box",
+        )
 
     def _plot_labels(self):
         """Plot in label mode (categorical)."""
@@ -1035,6 +1174,30 @@ class ScatterPlot(BasePlot):
             self.ax.grid(True, alpha=0.3, linestyle="--")
         else:
             self.ax.grid(False)
+
+    def save(
+        self,
+        filepath: str,
+        dpi: Optional[int] = None,
+        bbox_inches: Optional[str] = None,
+        transparent: bool = False,
+        **kwargs,
+    ):
+        """
+        Save the scatter plot.
+
+        The default ``bbox_inches=None`` preserves the requested canvas size
+        from ``figsize`` and ``dpi``. Pass ``bbox_inches="tight"`` explicitly
+        when the output should be cropped to visible artists such as an
+        outside legend.
+        """
+        super().save(
+            filepath,
+            dpi=dpi,
+            bbox_inches=bbox_inches,
+            transparent=transparent,
+            **kwargs,
+        )
 
     def save_legend(
         self,
