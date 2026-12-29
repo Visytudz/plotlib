@@ -1,0 +1,18 @@
+[project]
+name = "plotlib"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "seaborn>=0.13",
+    "scipy>=1.11",
+]
+
+[dependency-groups]
+dev = ["ipykernel>=6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

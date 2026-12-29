@@ -1,4 +1,3 @@
-# Only track plotlib/ source code
 *
 !.gitignore
 !plotlib/
@@ -6,3 +5,8 @@
 !notebooks/
 !notebooks/**
 plotlib/__pycache__/
+
+!pyproject.toml
+!uv.lock
+!.python-version
+**/.ipynb_checkpoints/
